@@ -1,8 +1,10 @@
 ﻿#Requires -Version 5.1
 <#
-    Установка агента RemoteMsg на целевой ПК (однократно, от имени администратора).
+    Установка агента LANPager 1.0b2 на целевой ПК (однократно, от имени администратора).
 
+        .\install.cmd                      # проще всего: двойной щелчок, права запросит сам
         .\install.ps1 -Secret 'МойСекрет123'
+        .\install.cmd                      # проще всего: двойной щелчок, права запросит сам
         .\install.ps1 -Secret 'МойСекрет123' -RemoteAddress 192.168.1.0/24   # пускать только из своей сети
 
     Что делает: копирует agent.ps1 и template.html в %ProgramData%\RemoteMsg,
@@ -27,7 +29,7 @@ $dir = Join-Path $env:ProgramData 'RemoteMsg'
 
 # ---------- 1. остановить работающий агент (иначе новый не запустится: мьютекс) ----------
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
-    Where-Object { $_.CommandLine -match '(?i)remote-?msg\\.*agent\.ps1' } |
+    Where-Object { $_.CommandLine -match '(?i)(remote-?msg|lanpager)\\.*agent\.ps1' } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; Write-Host "Остановлен старый агент (PID $($_.ProcessId))" }
 Start-Sleep -Milliseconds 500
 
@@ -62,7 +64,7 @@ $lnk = $shell.CreateShortcut($lnkPath)
 $lnk.TargetPath   = $psExe
 $lnk.Arguments    = $psArgs
 $lnk.WindowStyle  = 7                 # скрытая консоль
-$lnk.Description  = 'RemoteMsg agent'
+$lnk.Description  = 'LANPager agent 1.0b2'
 $lnk.WorkingDirectory = $dir
 $lnk.Save()
 Write-Host "Автозагрузка: $lnkPath"
@@ -78,7 +80,7 @@ if ($NoStart) {
         if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { $listening = $true; break }
     }
     Write-Host ""
-    if ($listening) { Write-Host "Готово. Агент запущен и слушает порт $Port." -ForegroundColor Green }
+    if ($listening) { Write-Host "Готово. Агент LANPager запущен и слушает порт $Port." -ForegroundColor Green }
     else { Write-Warning "Агент не открыл порт $Port за 15 с. Посмотрите журнал: $dir\agent.log" }
     Write-Host "Проверка с этого же ПК:"
     Write-Host "  ..\monitor\send.ps1 -Computer 127.0.0.1 -Text 'Тест' -Secret '$Secret'"
@@ -89,8 +91,8 @@ if ($NoStart) {
 if (-not $NoStart -and -not $NoTest -and $listening) {
     $payload = [ordered]@{
         secret    = $Secret
-        title     = 'RemoteMsg установлен'
-        html      = '<h1>RemoteMsg установлен ✅</h1><p>Это тестовое сообщение: агент работает и будет показывать сообщения по расписанию.</p><p>Окно закрывается кнопкой «ОК, понял».</p>'
+        title     = 'LANPager установлен'
+        html      = '<h1>LANPager установлен ✅</h1><p>Это тестовое сообщение: агент работает и будет показывать сообщения по расписанию.</p><p>Закройте окно кнопкой «Я ПЕРЕКЛЮЧИЛ».</p>'
         autoclose = 0
     } | ConvertTo-Json -Compress
     $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload + "`n")

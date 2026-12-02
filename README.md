@@ -46,7 +46,8 @@ LANPager/
 ├── agent/
 │   ├── install.cmd             — установка: двойной щелчок, сам запросит права администратора
 │   ├── install.ps1             — то же из консоли (-Port, -Secret, -RemoteAddress, -NoFirewall, -NoTest)
-│   ├── uninstall.ps1           — удаление агента
+│   ├── uninstall.cmd           — удаление: двойной щелчок, запросит права и подтверждение
+│   ├── uninstall.ps1           — то же из консоли (-Force без подтверждения, -KeepFiles оставить файлы)
 │   ├── agent.ps1               — агент: приём сообщений и окно
 │   └── template.html           — шаблон окна (фон, шрифт, стили)
 └── monitor/
@@ -193,7 +194,8 @@ cd monitor
 
 ## Удаление агента
 
-`agent\uninstall.ps1` от имени администратора либо вручную:
+Двойной щелчок по **`agent\uninstall.cmd`** (запросит права администратора и подтверждение) —
+или из консоли `.\uninstall.ps1 -Force`. Вручную:
 
 ```powershell
 Remove-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\RemoteMsg.lnk"
