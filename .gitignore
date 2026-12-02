@@ -1,0 +1,17 @@
+﻿# Рабочие файлы программы: секрет, расписание пользователя, журналы
+monitor/settings.json
+monitor/schedule.json
+monitor/*.log
+monitor/*.log.1
+monitor/selftest.txt
+agent/agent.log
+agent/*.log
+
+# Личные файлы (не для публикации)
+deepseek_html_*.html
+
+# Служебное
+*.tmp
+.vs/
+.vscode/
+Thumbs.db

@@ -1,0 +1,74 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Плановые работы</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: linear-gradient(150deg, #101728 0%, #1d2742 60%, #232f52 100%);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Segoe UI', 'Segoe UI Emoji', Arial, sans-serif;
+    padding: 30px;
+  }
+  .card {
+    width: 1100px;
+    max-width: 100%;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 36px;
+    padding: 46px 56px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  }
+  .head { display: flex; align-items: center; margin-bottom: 26px; }
+  .head .icon { font-size: 64px; margin-right: 22px; }
+  h1 { color: #ffffff; font-size: 46px; font-weight: 700; letter-spacing: -0.5px; }
+  .sub { color: #9fb0d6; font-size: 22px; margin-top: 6px; }
+  .row {
+    display: flex;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.05);
+    border-left: 6px solid #4c8dff;
+    border-radius: 22px;
+    padding: 24px 28px;
+    margin-top: 16px;
+  }
+  .row .ic { font-size: 40px; width: 74px; }
+  .row .tx { color: #e8eeff; font-size: 26px; line-height: 1.35; }
+  .row .tx b { color: #ffffff; }
+  .warn { border-left-color: #ff5a7a; background: rgba(255, 90, 122, 0.10); }
+  .warn .tx { color: #ffd7e0; }
+  .foot { margin-top: 28px; text-align: center; color: #7f8db0; font-size: 18px; letter-spacing: 1px; text-transform: uppercase; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="head">
+      <div class="icon">🛠️</div>
+      <div>
+        <h1>Плановые работы</h1>
+        <div class="sub">сегодня с 23:00 до 01:00</div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="ic">💾</div>
+      <div class="tx">Сохраните документы и закройте <b>1С</b> до 22:55</div>
+    </div>
+    <div class="row">
+      <div class="ic">📞</div>
+      <div class="tx">Телефония будет недоступна — звоните с мобильных</div>
+    </div>
+    <div class="row warn">
+      <div class="ic">⚠️</div>
+      <div class="tx">В 23:00 сервер будет <b>перезагружен</b> — не выключайте ПК</div>
+    </div>
+
+    <div class="foot">Служба эксплуатации • 8 (4862) 00-00-00</div>
+  </div>
+</body>
+</html>

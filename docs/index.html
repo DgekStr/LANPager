@@ -1,0 +1,151 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LANPager 1.0b2 — сообщения на экраны ПК по расписанию</title>
+<style>
+  :root { --bg:#f6f8fc; --fg:#16213a; --muted:#5d6b8a; --accent:#2f6df6; --card:#ffffff; --line:#e3e9f5; --dark:#101a30; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font-family:'Segoe UI',Arial,sans-serif; line-height:1.6; }
+  .wrap { max-width:1080px; margin:0 auto; padding:0 20px 60px; }
+  header { background:linear-gradient(150deg,#0f1a30,#1d2b4d 60%,#26406e); color:#fff; padding:56px 0 44px; margin-bottom:34px; }
+  header .wrap { padding-bottom:0; }
+  h1 { margin:0 0 8px; font-size:44px; letter-spacing:-.5px; }
+  .ver { display:inline-block; background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.25); border-radius:999px; padding:3px 12px; font-size:15px; vertical-align:middle; margin-left:10px; }
+  .lead { font-size:20px; color:#c9d6f2; max-width:820px; margin:0; }
+  h2 { font-size:28px; margin:44px 0 14px; }
+  h3 { font-size:19px; margin:26px 0 8px; }
+  p, li { font-size:16.5px; color:#26314d; }
+  .muted { color:var(--muted); }
+  .grid { display:flex; flex-wrap:wrap; margin:0 -10px; }
+  .grid > div { flex:1 1 320px; margin:10px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px 22px; box-shadow:0 6px 20px rgba(22,33,58,.06); }
+  .card h3 { margin-top:0; }
+  ul { padding-left:20px; margin:8px 0; }
+  li { margin:5px 0; }
+  img.shot { width:100%; border-radius:14px; border:1px solid var(--line); box-shadow:0 10px 30px rgba(16,26,48,.14); display:block; }
+  .shots > div { flex:1 1 460px; margin:10px; }
+  figcaption { color:var(--muted); font-size:15px; margin-top:8px; text-align:center; }
+  pre { background:var(--dark); color:#dbe6ff; border-radius:14px; padding:18px 20px; overflow:auto; font-size:14.5px; line-height:1.5; }
+  code { background:#eef2fb; border-radius:6px; padding:1px 6px; font-size:15px; }
+  pre code { background:none; padding:0; color:inherit; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border-radius:14px; overflow:hidden; box-shadow:0 6px 20px rgba(22,33,58,.06); }
+  th, td { text-align:left; padding:12px 14px; border-bottom:1px solid var(--line); font-size:15.5px; vertical-align:top; }
+  th { background:#eef3ff; }
+  tr:last-child td { border-bottom:0; }
+  .steps { counter-reset:step; list-style:none; padding:0; }
+  .steps li { counter-increment:step; position:relative; padding-left:44px; margin:14px 0; }
+  .steps li::before { content:counter(step); position:absolute; left:0; top:2px; width:30px; height:30px; border-radius:50%; background:var(--accent); color:#fff; font-weight:700; text-align:center; line-height:30px; }
+  a { color:var(--accent); }
+  footer { border-top:1px solid var(--line); margin-top:46px; padding-top:18px; color:var(--muted); font-size:14.5px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>LANPager <span class="ver">1.0b2</span></h1>
+    <p class="lead">Сообщения на экраны ПК по расписанию: большое модальное окно с HTML-содержимым
+    (эмодзи, картинки, вёрстка), кнопка «Я ПЕРЕКЛЮЧИЛ» с обратным отсчётом и полная блокировка закрытия
+    до его окончания. Windows 10/11, без внешних зависимостей.</p>
+  </div>
+</header>
+
+<div class="wrap">
+  <h2>Как это выглядит</h2>
+  <div class="grid shots">
+    <div><img class="shot" src="img/monitor.png" alt="Программа LANPager"><figcaption>Программа: расписание, HTML-редактор, предпросмотр</figcaption></div>
+    <div><img class="shot" src="img/agent-countdown.png" alt="Агент: обратный отсчёт"><figcaption>Агент: «ВРЕМЯ НА ПЕРЕКЛЮЧЕНИЕ (N)» — закрыть нельзя</figcaption></div>
+    <div><img class="shot" src="img/agent-ready.png" alt="Агент: кнопка активна"><figcaption>Отсчёт закончился: «Я ПЕРЕКЛЮЧИЛ» подсвечена зелёным</figcaption></div>
+  </div>
+
+  <h2>Возможности</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Агент (на каждом ПК)</h3>
+      <ul>
+        <li>Слушает TCP-порт (по умолчанию 8765), окно поверх всех окон</li>
+        <li>Полный экран без рамки или обычное окно 1100×620</li>
+        <li>Кнопка «Я ПЕРЕКЛЮЧИЛ» с отсчётом «ВРЕМЯ НА ПЕРЕКЛЮЧЕНИЕ (N)»</li>
+        <li>До нуля окно закрыть нельзя: крестик, Alt+F4, клики и автозакрытие блокируются</li>
+        <li>Содержимое вписывается в экран любого размера и центрируется, без прокрутки</li>
+        <li>HTML с эмодзи и картинками, подтверждение приёма OK/ERR, журнал agent.log</li>
+        <li>Установка одним щелчком: <code>install.cmd</code> (UAC), тестовое сообщение</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Программа (рабочее место)</h3>
+      <ul>
+        <li>Расписание: один раз, ежедневно, еженедельно</li>
+        <li>Список ПК-получателей у каждой записи</li>
+        <li>Визуальный HTML-редактор: форматирование, цвета, списки, заголовки, эмодзи, картинки</li>
+        <li>Вкладка HTML-кода и загрузка сообщения из файла</li>
+        <li>Предпросмотр 1:1 с окном получателя</li>
+        <li>«Отправить сейчас», «Показать на этом ПК», работа из трея, журнал</li>
+        <li>Настройки: порт, секрет, значения по умолчанию для новых записей</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>Установка</h2>
+  <ol class="steps">
+    <li>Скопируйте папку <code>agent</code> на ПК-получатель и запустите <b>install.cmd</b> (подтвердите UAC).
+        Установщик создаст правило фаервола, ярлык автозагрузки и покажет тестовое окно.</li>
+    <li>На рабочем месте запустите <code>monitor\LANPager.exe</code> и создайте запись:
+        название, расписание, ПК, текст сообщения.</li>
+    <li>В «Сервис → Настройки» укажите порт и секрет — они должны совпадать с агентами.</li>
+  </ol>
+  <p class="muted">Журнал агента: <code>C:\ProgramData\RemoteMsg\agent.log</code>. Журнал программы: <code>monitor\monitor.log</code>.</p>
+
+  <h2>Формат сообщения</h2>
+  <p>Одна строка JSON (UTF-8) на порт агента:</p>
+  <pre><code>{"secret":"...","title":"Заголовок окна","html":"&lt;b&gt;Текст&lt;/b&gt; ✅","text":"запасной простой текст",
+ "autoclose":0,"fullscreen":true,"lock":30}</code></pre>
+  <table>
+    <tr><th>Поле</th><th>Назначение</th></tr>
+    <tr><td><code>secret</code></td><td>общий секрет, должен совпадать с агентом</td></tr>
+    <tr><td><code>title</code></td><td>заголовок окна (в полноэкранном режиме не виден)</td></tr>
+    <tr><td><code>html</code></td><td>HTML сообщения: фрагмент или целый документ</td></tr>
+    <tr><td><code>text</code></td><td>простой текст для старых агентов</td></tr>
+    <tr><td><code>autoclose</code></td><td>закрыть через N секунд (0 — только кнопкой)</td></tr>
+    <tr><td><code>fullscreen</code></td><td>окно на весь экран</td></tr>
+    <tr><td><code>lock</code></td><td>блокировать кнопку «Я ПЕРЕКЛЮЧИЛ» N секунд</td></tr>
+  </table>
+
+  <h2>HTML: что поддерживается</h2>
+  <p>Окно рендерит встроенный движок Internet Explorer 11. Поддерживаются flexbox, <code>linear-gradient</code>,
+  <code>border-radius</code>, <code>box-shadow</code>, <code>@media</code>, цветные эмодзи, <code>data:</code>-URI.
+  Агент сам добавляет <code>&lt;!DOCTYPE html&gt;</code> и режим IE11, делает прозрачный текст видимым и подставляет
+  шрифт эмодзи, если в сообщении этого нет.</p>
+  <table>
+    <tr><th>Не поддерживается</th><th>Замена</th></tr>
+    <tr><td><code>background-clip: text</code> + <code>color: transparent</code></td><td>обычный <code>color</code></td></tr>
+    <tr><td><code>gap</code> у flex-контейнеров</td><td><code>margin</code> у дочерних элементов</td></tr>
+    <tr><td><code>backdrop-filter</code>, <code>filter: drop-shadow()</code></td><td><code>box-shadow</code>, полупрозрачный фон</td></tr>
+    <tr><td>CSS-переменные, <code>grid</code> с <code>gap</code></td><td>обычные значения, flex/table</td></tr>
+    <tr><td>WebP</td><td>PNG, JPG, GIF</td></tr>
+  </table>
+
+  <h2>Диагностика</h2>
+  <table>
+    <tr><th>Симптом</th><th>Причина и решение</th></tr>
+    <tr><td>«агент не запущен на ПК (порт закрыт)»</td><td>Агент не установлен или не запущен — <code>install.cmd</code>; смотрите <code>agent.log</code></td></tr>
+    <tr><td>«таймаут подключения (порт закрыт фаерволом)»</td><td>На получателе нет правила фаервола — установите агента установщиком</td></tr>
+    <tr><td>«агент ответил ERR»</td><td>Секрет в программе не совпадает с секретом агента</td></tr>
+    <tr><td>«нет подтверждения» / OK?</td><td>Старая версия агента — переустановите</td></tr>
+    <tr><td>Окно пустое или без оформления</td><td>Старый агент или нестандартный HTML — смотрите <code>agent.log</code></td></tr>
+  </table>
+
+  <h2>Сборка</h2>
+  <pre><code>cd monitor
+.\build.ps1          # LANPager.exe штатным csc.exe (.NET Framework 4)
+.\build.ps1 -Run     # собрать и запустить
+LANPager.exe --selftest   # самопроверка логики</code></pre>
+
+  <footer>
+    LANPager 1.0b2 · Windows 10/11 · агент: Windows PowerShell 5.1 · программа: .NET Framework 4.x ·
+    <a href="https://github.com/DgekStr/LANPager">github.com/DgekStr/LANPager</a>
+  </footer>
+</div>
+</body>
+</html>
