@@ -42,7 +42,12 @@ if (-not $Force) {
     Add-Type -AssemblyName System.Windows.Forms
     $text = "Удалить агент LANPager с этого ПК?`n`nБудет сделано:`n  - остановлен процесс агента;`n  - удалён ярлык автозагрузки;`n  - удалено правило фаервола;" +
             $(if ($KeepFiles) { "`n  - файлы в $dir останутся." } else { "`n  - удалена папка $dir (журнал агента тоже)." })
-    $r = [System.Windows.Forms.MessageBox]::Show($text, 'LANPager — удаление', 'YesNo', 'Question', 'No')
+    $r = [System.Windows.Forms.MessageBox]::Show(
+            $text,
+            'LANPager — удаление',
+            [System.Windows.Forms.MessageBoxButtons]::YesNo,
+            [System.Windows.Forms.MessageBoxIcon]::Question,
+            [System.Windows.Forms.MessageBoxDefaultButton]::Button2)   # по умолчанию — «Нет»
     if ($r -ne 'Yes') {
         Write-Step "ОТМЕНЕНО пользователем — агент НЕ удалён, изменения не внесены."
         Write-Host "Агент не удалён." -ForegroundColor Yellow
