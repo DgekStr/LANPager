@@ -18,9 +18,9 @@ function Write-Step([string] $msg) {
 # Процессы агента: CIM, а на старых системах — WMI
 function Get-AgentProcess {
     if (Get-Command Get-CimInstance -ErrorAction SilentlyContinue) {
-        Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match '(?i)(remote-?msg|lanpager)\\.*agent\.ps1' }
+        Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match '(?i)(remote-?msg|lanpager)\\.*agent.*\.ps1' }
     } else {
-        Get-WmiObject Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match '(?i)(remote-?msg|lanpager)\\.*agent\.ps1' }
+        Get-WmiObject Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match '(?i)(remote-?msg|lanpager)\\.*agent.*\.ps1' }
     }
 }
 
