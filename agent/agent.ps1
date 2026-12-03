@@ -364,6 +364,11 @@ window.rmFit = function () {
       z = z * k;
       b.style.zoom = z;
     }
+    try {                                           // вертикальное центрирование (zoom сам не центрирует)
+      var bodyH = b.scrollHeight, viewH = ch / z;
+      var extra = Math.round((viewH - bodyH) / 2);
+      if (extra > 0) { b.style.position = 'relative'; b.style.top = extra + 'px'; }
+    } catch (e) { }
     return 'окно ' + cw + 'x' + ch + ', содержимое ' + sw + 'x' + sh + ', zoom ' + Math.round(z * 1000) / 1000;
   } catch (e) { return 'ERR ' + e.message; }
 };

@@ -16,7 +16,8 @@ param(
     [string[]] $RemoteAddress = @(),
     [switch]   $NoFirewall,
     [switch]   $NoStart,
-    [switch]   $NoTest
+    [switch]   $NoTest,
+    [string]   $Screen        = 'all'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -33,7 +34,7 @@ $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIden
 if (-not $isAdmin) {
     Write-Step "Нужны права администратора — запрашиваю UAC..."
     $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-File', "`"$PSCommandPath`"",
-                 '-Port', "$Port", '-Secret', "`"$Secret`"")
+                 '-Port', "$Port", '-Secret', "`"$Secret`"", '-Screen', "`"$Screen`"")
     if ($RemoteAddress.Count -gt 0) { $argList += @('-RemoteAddress', "`"$($RemoteAddress -join ',')`"") }
     if ($NoFirewall) { $argList += '-NoFirewall' }
     if ($NoStart) { $argList += '-NoStart' }
@@ -83,7 +84,7 @@ if ($NoFirewall) {
 $startup = [Environment]::GetFolderPath('Startup')
 $lnkPath = Join-Path $startup 'RemoteMsg.lnk'
 $psExe   = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-$psArgs  = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File `"$dir\agent.ps1`" -Port $Port -Secret `"$Secret`""
+$psArgs  = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File `"$dir\agent.ps1`" -Port $Port -Secret `"$Secret`" -Screen `"$Screen`""
 $shell = New-Object -ComObject WScript.Shell
 $lnk = $shell.CreateShortcut($lnkPath)
 $lnk.TargetPath = $psExe
