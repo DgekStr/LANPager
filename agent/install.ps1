@@ -1,6 +1,6 @@
 ﻿#Requires -Version 5.1
 <#
-    Установка агента LANPager 1.0b2 на целевой ПК (однократно, от имени администратора).
+    Установка агента LANPager 1.0b3 на целевой ПК (однократно, от имени администратора).
 
         install.cmd                                  # проще всего: двойной щелчок (UAC запросит сам)
         .\install.ps1 -Secret 'МойСекрет123'
@@ -89,7 +89,7 @@ $lnk = $shell.CreateShortcut($lnkPath)
 $lnk.TargetPath = $psExe
 $lnk.Arguments  = $psArgs
 $lnk.WindowStyle = 7
-$lnk.Description = 'LANPager agent 1.0b2'
+$lnk.Description = 'LANPager agent 1.0b3'
 $lnk.WorkingDirectory = $dir
 $lnk.Save()
 Write-Step "Автозагрузка: $lnkPath"
@@ -115,6 +115,8 @@ if (-not $NoStart -and -not $NoTest -and $listening) {
         title     = 'LANPager установлен'
         html      = '<h1>LANPager установлен ✅</h1><p>Это тестовое сообщение: агент работает и будет показывать сообщения по расписанию.</p><p>Закройте окно кнопкой «Я ПЕРЕКЛЮЧИЛ».</p>'
         autoclose = 0
+        wait_text  = 'ВРЕМЯ НА ПЕРЕКЛЮЧЕНИЕ ({seconds})'
+        close_text = 'Я ПЕРЕКЛЮЧИЛ'
     } | ConvertTo-Json -Compress
     $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload + "`n")
     $tcp = [System.Net.Sockets.TcpClient]::new()

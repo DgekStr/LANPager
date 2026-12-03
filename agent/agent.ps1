@@ -8,6 +8,7 @@
 
     Формат входящего сообщения (одна строка UTF-8, JSON, завершается \n):
         {"secret":"...","html":"<b>Текст</b>","title":"Заголовок окна","autoclose":0}
+        {"secret":"...","text":"Текст","wait_text":"ОЖИДАНИЕ ({seconds})","close_text":"ПРОДОЛЖИТЬ"}
         {"secret":"...","text":"Простой текст (многострочный)"}      # для обратной совместимости
     Ответ агента: "OK" (сообщение принято в очередь) или "ERR" (неверный секрет / битый JSON).
 
@@ -23,6 +24,7 @@ param(
     [int]    $FontSize     = 26,                  # базовый размер шрифта сообщения, pt
     [string] $BgColor       = '#142850',          # фон окна
     [switch] $FullScreen,                         # окно на весь экран (по умолчанию; сообщение может переопределить)
+    [string] $Screen       = 'primary',           # монитор для полного экрана: primary | cursor | номер (0,1,2…)
     [int]    $LockSeconds  = 0                    # блокировать закрытие N секунд, 0 — можно закрыть сразу
 )
 
@@ -30,7 +32,7 @@ $ErrorActionPreference = 'Stop'
 if (-not $TemplatePath) { $TemplatePath = Join-Path $PSScriptRoot 'template.html' }
 
 # ---------- журнал (для диагностики: пишет рядом со скриптом, если папка доступна на запись, иначе в %TEMP%) ----------
-$script:appName = 'LANPager'; $script:appVersion = '1.0b2'; $script:logPath = Join-Path $PSScriptRoot 'agent.log'
+$script:appName = 'LANPager'; $script:appVersion = '1.0b3'; $script:logPath = Join-Path $PSScriptRoot 'agent.log'
 try { [IO.File]::AppendAllText($script:logPath, "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  $script:appName $script:appVersion — агент запущен (pid $PID, порт $Port, шаблон $TemplatePath)`r`n", [Text.Encoding]::UTF8) }
 catch { $script:logPath = Join-Path $env:TEMP 'RemoteMsg-agent.log'; try { [IO.File]::AppendAllText($script:logPath, "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  $script:appName $script:appVersion — агент запущен (pid $PID, порт $Port, шаблон $TemplatePath)`r`n", [Text.Encoding]::UTF8) } catch { } }
 function Write-Log([string] $msg) { try { [IO.File]::AppendAllText($script:logPath, "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  $msg`r`n", [Text.Encoding]::UTF8) } catch { } }
@@ -40,7 +42,7 @@ Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 # ---------- один экземпляр ----------
-$mutex = New-Object System.Threading.Mutex($false, 'Local\RemoteMsgAgent')
+$mutex = New-Object System.Threading.Mutex($false, "Local\RemoteMsgAgent-$Port")   # один агент на порт
 if (-not $mutex.WaitOne(0)) { Write-Log "уже запущен другой экземпляр агента (мьютекс занят) — этот экземпляр завершается"; exit }
 
 # ---------- DPI: окно и шрифты масштабируются так же, как сам HTML ----------
@@ -117,12 +119,37 @@ $btn.Left = [int](($bottom.Width  - $btn.Width)  / 2)
 $btn.Top  = [int](($bottom.Height - $btn.Height) / 2)
 $form.AcceptButton = $btn                    # Enter = закрыть
 
+# Тексты кнопки можно переопределять в каждом сообщении:
+# wait_text — пока идёт блокировка; {seconds} заменяется на оставшиеся секунды.
+# close_text — после окончания блокировки / когда окно можно закрыть.
+$script:defaultWaitText  = 'ВРЕМЯ НА ПЕРЕКЛЮЧЕНИЕ ({seconds})'
+$script:defaultCloseText = 'Я ПЕРЕКЛЮЧИЛ'
+$script:waitText  = $script:defaultWaitText
+$script:closeText = $script:defaultCloseText
+function Format-WaitText([int] $seconds) {
+    $text = if ([string]::IsNullOrWhiteSpace([string]$script:waitText)) { $script:defaultWaitText } else { [string]$script:waitText }
+    return $text.Replace('{seconds}', [string]$seconds).Replace('{n}', [string]$seconds)
+}
+
 # Размеры окна, панели и кнопки выставляет Set-WindowMode (полный экран или обычное окно) с учётом $scale.
 function Set-WindowMode([bool] $fs) {
     $form.WindowState = 'Normal'
     if ($fs) {
         $form.FormBorderStyle = 'None'
-        $form.Bounds          = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $form.StartPosition  = 'Manual'      # иначе CenterScreen перебивает координаты и окно уезжает на основной монитор
+        $screens = [System.Windows.Forms.Screen]::AllScreens
+        $idx = 0
+        if (-not $Screen) { $Screen = 'primary' }
+        if ($Screen -eq 'cursor') {
+            $pt = [System.Windows.Forms.Cursor]::Position
+            for ($si = 0; $si -lt $screens.Count; $si++) { if ($screens[$si].Bounds.Contains($pt)) { $idx = $si; break } }
+        } elseif ($Screen -match '^\d+$') {
+            $idx = [int]$Screen
+            if ($idx -ge $screens.Count) { $idx = 0 }
+        } else {
+            for ($si = 0; $si -lt $screens.Count; $si++) { if ($screens[$si].Primary) { $idx = $si; break } }
+        }
+        $form.Bounds = $screens[$idx].Bounds
         $bottom.Height        = [int](150 * $scale)
         $btn.Font             = New-Object System.Drawing.Font('Segoe UI', [single](24 * $scale), [System.Drawing.FontStyle]::Bold)
         $btn.Size             = [System.Drawing.Size]::new([int](760 * $scale), [int](100 * $scale))
@@ -134,7 +161,7 @@ function Set-WindowMode([bool] $fs) {
         $btn.Font             = New-Object System.Drawing.Font('Segoe UI', [single](18 * $scale), [System.Drawing.FontStyle]::Bold)
         $btn.Size             = [System.Drawing.Size]::new([int](420 * $scale), [int](70 * $scale))
     }
-    if ($script:canClose) { Set-ButtonText 'Я ПЕРЕКЛЮЧИЛ' } else { Set-ButtonText "ВРЕМЯ НА ПЕРЕКЛЮЧЕНИЕ ($($script:lockLeft))" }
+    if ($script:canClose) { Set-ButtonText $script:closeText } else { Set-ButtonText (Format-WaitText $script:lockLeft) }
 }
 
 # Оформление кнопки: пока идёт отсчёт — тёмная и «неактивная», после — зелёная.
@@ -172,9 +199,9 @@ $lockTimer.Interval = 1000
 $lockTimer.Add_Tick({
     if ($script:lockLeft -gt 0) { $script:lockLeft-- }
     if ($script:lockLeft -le 0) {
-        $lockTimer.Stop(); $script:canClose = $true; $btn.Enabled = $true; Set-ButtonText 'Я ПЕРЕКЛЮЧИЛ'; Set-ButtonStyle $false
+        $lockTimer.Stop(); $script:canClose = $true; $btn.Enabled = $true; Set-ButtonText $script:closeText; Set-ButtonStyle $false
         Write-Log 'отсчёт завершён: окно можно закрыть'
-    } else { Set-ButtonText "ВРЕМЯ НА ПЕРЕКЛЮЧЕНИЕ ($($script:lockLeft))" }
+    } else { Set-ButtonText (Format-WaitText $script:lockLeft) }
 })
 function Start-Countdown([int] $sec) {
     $lockTimer.Stop()
@@ -182,13 +209,13 @@ function Start-Countdown([int] $sec) {
     if ($sec -gt 0) {
         $script:canClose = $false
         $btn.Enabled = $false
-        Set-ButtonText "ВРЕМЯ НА ПЕРЕКЛЮЧЕНИЕ ($sec)"
+        Set-ButtonText (Format-WaitText $sec)
         Set-ButtonStyle $true
         $lockTimer.Start()
     } else {
         $script:canClose = $true
         $btn.Enabled = $true
-        Set-ButtonText 'Я ПЕРЕКЛЮЧИЛ'
+        Set-ButtonText $script:closeText
         Set-ButtonStyle $false
     }
 }
@@ -254,24 +281,26 @@ window.rmFit = function () {
     var d = document.documentElement, b = document.body;
     if (!b) return 'нет body';
     b.style.transform = ''; b.style.msTransform = '';
-    b.style.transformOrigin = '0 0'; b.style.msTransformOrigin = '0 0';
     d.style.overflow = 'hidden'; b.style.overflow = 'hidden';
-    var pad = 16;                                   // отступы от краёв экрана
-    try {                                           // фон страницы — и на весь экран (иначе рамка вокруг контента)
+    var pad = 16;
+    try {                                           // фон страницы — и на весь экран
       var bg = window.getComputedStyle(b, null).backgroundColor;
       if (bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)') { d.style.backgroundColor = bg; }
     } catch (e) { }
     var cw = d.clientWidth, ch = d.clientHeight;
-    var sw = Math.max(b.scrollWidth, d.scrollWidth), sh = Math.max(b.scrollHeight, d.scrollHeight);
-    var k = Math.min((cw - 2 * pad) / sw, (ch - 2 * pad) / sh);
-    if (k > 1) { k = 1; }
-    var ox = Math.round((cw - sw * k) / 2);         // центрирование по горизонтали
-    var oy = Math.round((ch - sh * k) / 2);         // и по вертикали
-    if (ox < pad) { ox = pad; }
-    if (oy < pad) { oy = pad; }
-    var tf = 'translate(' + ox + 'px,' + oy + 'px) scale(' + k + ')';
-    b.style.transform = tf; b.style.msTransform = tf;
-    return 'окно ' + cw + 'x' + ch + ', содержимое ' + sw + 'x' + sh + ', масштаб ' + Math.round(k * 1000) / 1000 + ', отступы ' + ox + '/' + oy;
+    var z = 1, i, sw, sh, k;
+    b.style.zoom = 1;
+    // zoom (в отличие от transform) перерисовывает текст и картинки в нужном масштабе — без размытия
+    for (i = 0; i < 5; i++) {
+      sw = Math.max(b.scrollWidth, d.scrollWidth);
+      sh = Math.max(b.scrollHeight, d.scrollHeight);
+      if (sw * z <= cw - 2 * pad + 1 && sh * z <= ch - 2 * pad + 1) { break; }
+      k = Math.min((cw - 2 * pad) / (sw * z), (ch - 2 * pad) / (sh * z));
+      if (!(k > 0 && k < 1)) { break; }
+      z = z * k;
+      b.style.zoom = z;
+    }
+    return 'окно ' + cw + 'x' + ch + ', содержимое ' + sw + 'x' + sh + ', zoom ' + Math.round(z * 1000) / 1000;
   } catch (e) { return 'ERR ' + e.message; }
 };
 if (document.readyState === 'complete') { rmFit(); }
@@ -318,6 +347,8 @@ $autoTimer.Add_Tick({ $autoTimer.Stop(); if (-not $script:canClose) { Write-Log 
 
 function Show-NextMessage {
     $item  = $queue.Dequeue()
+    $script:waitText  = if ([string]::IsNullOrWhiteSpace([string]$item.WaitText)) { $script:defaultWaitText } else { [string]$item.WaitText }
+    $script:closeText = if ([string]::IsNullOrWhiteSpace([string]$item.CloseText)) { $script:defaultCloseText } else { [string]$item.CloseText }
     $form.Text = if ($item.Title) { $item.Title } else { 'Сообщение' }
     # уникальный комментарий в конце — иначе WebBrowser не перезагрузит документ при повторе того же текста
     $script:pendingHtml = (ConvertTo-WindowHtml $item.Body) + "<!--$([guid]::NewGuid().ToString('N'))-->"
@@ -360,7 +391,7 @@ $wb.Add_DocumentCompleted({
         $cover.Visible = $false
     }
 })
-$btn.Add_Click({ if (-not $script:canClose) { Write-Log "нажатие «Я ПЕРЕКЛЮЧИЛ» до конца отсчёта — проигнорировано"; return }; Write-Log "нажата кнопка «Я ПЕРЕКЛЮЧИЛ»"; $form.Hide() })
+$btn.Add_Click({ if (-not $script:canClose) { Write-Log "нажатие кнопки до конца отсчёта — проигнорировано"; return }; Write-Log "нажата кнопка «$($script:closeText)»"; $form.Hide() })
 # крестик / Alt+F4 — только скрыть окно, агент продолжает работать
 $form.Add_FormClosing({
     param($sender, $e)
@@ -408,9 +439,11 @@ $timer.Add_Tick({
                             Autoclose  = [int]$msg.autoclose
                             FullScreen = $msg.fullscreen          # $null = взять значение агента
                             Lock       = [int]$msg.lock
+                            WaitText   = [string]$msg.wait_text
+                            CloseText  = [string]$msg.close_text
                         })
                         $reply = 'OK'
-                        Write-Log "принято сообщение: заголовок='$($msg.title)', html=$(([string]$msg.html).Length) симв., text=$(([string]$msg.text).Length) симв., автозакрытие=$([int]$msg.autoclose) с"
+                        Write-Log "принято сообщение: заголовок='$($msg.title)', html=$(([string]$msg.html).Length) симв., text=$(([string]$msg.text).Length) симв., автозакрытие=$([int]$msg.autoclose) с, wait_text='$([string]$msg.wait_text)', close_text='$([string]$msg.close_text)'"
                     }
                 } catch { $reply = 'ERR' }
             }
