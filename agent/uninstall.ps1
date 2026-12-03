@@ -15,6 +15,15 @@ function Write-Step([string] $msg) {
     try { [IO.File]::AppendAllText($script:logFile, "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  $msg`r`n", [Text.Encoding]::UTF8) } catch { }
 }
 
+# Процессы агента: CIM, а на старых системах — WMI
+function Get-AgentProcess {
+    if (Get-Command Get-CimInstance -ErrorAction SilentlyContinue) {
+        Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match '(?i)(remote-?msg|lanpager)\\.*agent\.ps1' }
+    } else {
+        Get-WmiObject Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match '(?i)(remote-?msg|lanpager)\\.*agent\.ps1' }
+    }
+}
+
 Write-Step "=== LANPager: удаление агента ==="
 
 # ---------- права администратора (при необходимости — запрос UAC) ----------
@@ -57,8 +66,7 @@ if (-not $Force) {
 
 # ---------- остановка агента ----------
 $stopped = 0
-Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
-    Where-Object { $_.CommandLine -match '(?i)(remote-?msg|lanpager)\\.*agent\.ps1' } |
+Get-AgentProcess |
     ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop; $stopped++; Write-Step "Остановлен агент (PID $($_.ProcessId))" } catch { Write-Step "Не удалось остановить PID $($_.ProcessId): $($_.Exception.Message)" } }
 if ($stopped -eq 0) { Write-Step "Работающий агент не найден" }
 Start-Sleep -Milliseconds 500
@@ -67,11 +75,22 @@ Start-Sleep -Milliseconds 500
 $lnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'RemoteMsg.lnk'
 if (Test-Path $lnk) { Remove-Item $lnk -Force; Write-Step "Удалён ярлык автозагрузки: $lnk" } else { Write-Step "Ярлык автозагрузки не найден" }
 
-# ---------- правило фаервола ----------
-$rules = @(Get-NetFirewallRule -DisplayName 'RemoteMsg TCP *' -ErrorAction SilentlyContinue)
-if ($rules.Count -gt 0) {
-    foreach ($rule in $rules) { Remove-NetFirewallRule -Name $rule.Name; Write-Step "Удалено правило фаервола: $($rule.DisplayName)" }
-} else { Write-Step "Правил фаервола не найдено" }
+# ---------- правило фаервола (netsh — работает и на Windows 7) ----------
+$removed = 0
+if (Get-Command Get-NetFirewallRule -ErrorAction SilentlyContinue) {
+    $rules = @(Get-NetFirewallRule -DisplayName 'RemoteMsg TCP *' -ErrorAction SilentlyContinue)
+    foreach ($rule in $rules) { Remove-NetFirewallRule -Name $rule.Name; $removed++; Write-Step "Удалено правило фаервола: $($rule.DisplayName)" }
+} else {
+    $names = @()
+    foreach ($line in (& netsh advfirewall firewall show rule name=all 2>$null)) {
+        $m = [regex]::Match([string]$line, 'RemoteMsg TCP \d+'); if ($m.Success) { $names += $m.Value }
+    }
+    foreach ($n in ($names | Select-Object -Unique)) {
+        & netsh advfirewall firewall delete rule name="$n" | Out-Null
+        if ($LASTEXITCODE -eq 0) { $removed++; Write-Step "Удалено правило фаервола: $n" }
+    }
+}
+if ($removed -eq 0) { Write-Step "Правил фаервола не найдено" }
 
 # ---------- файлы ----------
 if ($KeepFiles) {

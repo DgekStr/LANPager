@@ -29,10 +29,16 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# Агент использует синтаксис PowerShell 5+ ([Type]::new(), ConvertFrom-Json). На Windows 7 нужен WMF 5.1.
+if ($PSVersionTable.PSVersion -lt [version]'5.0') {
+    Write-Host 'LANPager: требуется Windows PowerShell 5.1 (на Windows 7 — установите WMF 5.1: KB3191566).' -ForegroundColor Red
+    exit 1
+}
 if (-not $TemplatePath) { $TemplatePath = Join-Path $PSScriptRoot 'template.html' }
 
 # ---------- журнал (для диагностики: пишет рядом со скриптом, если папка доступна на запись, иначе в %TEMP%) ----------
-$script:appName = 'LANPager'; $script:appVersion = '1.0b3'; $script:logPath = Join-Path $PSScriptRoot 'agent.log'
+$script:appName = 'LANPager'; $script:appVersion = '1.0b6'; $script:logPath = Join-Path $PSScriptRoot 'agent.log'
 try { [IO.File]::AppendAllText($script:logPath, "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  $script:appName $script:appVersion — агент запущен (pid $PID, порт $Port, шаблон $TemplatePath)`r`n", [Text.Encoding]::UTF8) }
 catch { $script:logPath = Join-Path $env:TEMP 'RemoteMsg-agent.log'; try { [IO.File]::AppendAllText($script:logPath, "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  $script:appName $script:appVersion — агент запущен (pid $PID, порт $Port, шаблон $TemplatePath)`r`n", [Text.Encoding]::UTF8) } catch { } }
 function Write-Log([string] $msg) { try { [IO.File]::AppendAllText($script:logPath, "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  $msg`r`n", [Text.Encoding]::UTF8) } catch { } }
@@ -348,6 +354,41 @@ window.rmFit = function () {
     b.style.position = ''; b.style.top = '0px'; b.style.width = ''; b.style.minHeight = '';
     var _flush = b.offsetHeight;   // заставить IE пересчитать раскладку после сброса
     d.style.overflow = 'hidden'; b.style.overflow = 'hidden';
+    // Полноэкранные HTML-шаблоны часто задают body display:flex + align-items:flex-start.
+    // Для одного корневого блока делаем body полноэкранным flex-контейнером и центрируем его.
+    var visibleChildren = [];
+    try {
+      for (var vi = 0; vi < b.children.length; vi++) {
+        var chEl = b.children[vi];
+        var tag = (chEl.tagName || '').toUpperCase();
+        if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'LINK' || tag === 'META') continue;
+        var vr = chEl.getBoundingClientRect();
+        if (vr.width <= 0 && vr.height <= 0) continue;
+        visibleChildren.push(chEl);
+      }
+    } catch (eVis) { }
+    try {
+      var bcs = window.getComputedStyle(b, null);
+      var display = (bcs && bcs.display) ? bcs.display : '';
+      if (visibleChildren.length === 1) {
+        var only = visibleChildren[0];
+        var ocs = window.getComputedStyle(only, null);
+        var opos = (ocs && ocs.position) ? ocs.position : '';
+        var onlyId = (only.id || '').toLowerCase();
+        if (opos !== 'fixed' && opos !== 'absolute' && (display.indexOf('flex') >= 0 || onlyId === 'msg')) {
+          b.style.display = 'flex';
+          b.style.flexDirection = 'column';
+          b.style.alignItems = 'center';
+          b.style.justifyContent = 'center';
+          display = 'flex';
+        }
+      }
+      if (display.indexOf('flex') >= 0) {
+        b.style.justifyContent = 'center';
+        b.style.alignItems = 'center';
+      }
+    } catch (e0) { }
+    d.style.height = '100%';
     var pad = 16;
     try {                                           // фон страницы — и на весь экран
       var bg = window.getComputedStyle(b, null).backgroundColor;
@@ -370,12 +411,14 @@ window.rmFit = function () {
       // при zoom<1 IE оставляет body шириной исходного вьюпорта — растягиваем на весь экран в единицах zoom
       b.style.width = Math.ceil(cw / z) + 'px';
       b.style.minHeight = Math.ceil(ch / z) + 'px';
+      b.style.height = Math.ceil(ch / z) + 'px';
       var minTop = ch, maxBottom = 0;
-      for (var ci = 0; ci < b.children.length; ci++) {
-        var rc = b.children[ci].getBoundingClientRect();
+      for (var ci = 0; ci < visibleChildren.length; ci++) {
+        var rc = visibleChildren[ci].getBoundingClientRect();
         if (rc.top < minTop) { minTop = rc.top; }
         if (rc.bottom > maxBottom) { maxBottom = rc.bottom; }
       }
+      if (visibleChildren.length === 0) { minTop = 0; maxBottom = 0; }
       var span = maxBottom - minTop;
       var free = Math.round(ch - span);
       if (free > 2) {
@@ -383,7 +426,7 @@ window.rmFit = function () {
         b.style.top = Math.round((free / 2 - minTop) / z) + 'px';
         // коррекция по фактическому результату (IE считает сдвиг в единицах zoom)
         try {
-          var r2 = b.children[0].getBoundingClientRect();
+          var r2 = (visibleChildren[0] || b).getBoundingClientRect();
           var diff = Math.round((r2.top - (ch - r2.bottom)) / 2);
           if (Math.abs(diff) > 1) { b.style.top = (parseFloat(b.style.top || '0') - diff / z) + 'px'; }
         } catch (e2) { }

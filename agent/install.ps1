@@ -1,6 +1,6 @@
 ﻿#Requires -Version 5.1
 <#
-    Установка агента LANPager 1.0b3 на целевой ПК (однократно, от имени администратора).
+    Установка агента LANPager 1.0b6 на целевой ПК (однократно, от имени администратора).
 
         install.cmd                                  # проще всего: двойной щелчок (UAC запросит сам)
         .\install.ps1 -Secret 'МойСекрет123'
@@ -25,6 +25,26 @@ $script:logFile = Join-Path $env:TEMP 'LANPager-install.log'
 function Write-Step([string] $msg) {
     Write-Host $msg
     try { [IO.File]::AppendAllText($script:logFile, "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  $msg`r`n", [Text.Encoding]::UTF8) } catch { }
+}
+# Процессы агента: CIM, а на старых системах — WMI
+function Get-AgentProcess {
+    if (Get-Command Get-CimInstance -ErrorAction SilentlyContinue) {
+        Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match '(?i)(remote-?msg|lanpager)\\.*agent\.ps1' }
+    } else {
+        Get-WmiObject Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match '(?i)(remote-?msg|lanpager)\\.*agent\.ps1' }
+    }
+}
+
+# Правило фаервола: проверка через netsh (работает и на Windows 7)
+function Test-FirewallRule([string] $name) {
+    & netsh advfirewall firewall show rule name="$name" | Out-Null
+    return ($LASTEXITCODE -eq 0)
+}
+
+# Порт слушается? (без Get-NetTCPConnection — его нет на Windows 7)
+function Test-PortListening([int] $p) {
+    $c = New-Object System.Net.Sockets.TcpClient
+    try { $c.Connect('127.0.0.1', $p); return $true } catch { return $false } finally { $c.Close() }
 }
 
 Write-Step "=== LANPager: установка агента (порт $Port) ==="
@@ -54,8 +74,7 @@ $dir = Join-Path $env:ProgramData 'RemoteMsg'
 
 # ---------- 1. остановить работающий агент ----------
 $stopped = 0
-Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
-    Where-Object { $_.CommandLine -match '(?i)(remote-?msg|lanpager)\\.*agent\.ps1' } |
+Get-AgentProcess |
     ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop; $stopped++; Write-Step "Остановлен старый агент (PID $($_.ProcessId))" } catch { Write-Step "Не удалось остановить PID $($_.ProcessId): $($_.Exception.Message)" } }
 if ($stopped -eq 0) { Write-Step "Работающий агент не найден" }
 Start-Sleep -Milliseconds 500
@@ -66,18 +85,24 @@ Copy-Item -Path (Join-Path $PSScriptRoot 'agent.ps1')     -Destination $dir -For
 Copy-Item -Path (Join-Path $PSScriptRoot 'template.html') -Destination $dir -Force
 Write-Step "Файлы: $dir (agent.ps1, template.html)"
 
-# ---------- 3. правило фаервола ----------
+# ---------- 3. правило фаервола (netsh — работает и на Windows 7) ----------
 $ruleName = "RemoteMsg TCP $Port"
 if ($NoFirewall) {
     Write-Step "Фаервол: пропущено (-NoFirewall)"
-} elseif (Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue) {
-    if ($RemoteAddress) { Set-NetFirewallRule -DisplayName $ruleName -RemoteAddress $RemoteAddress | Out-Null }
-    Write-Step "Фаервол: правило '$ruleName' уже есть"
 } else {
-    $params = @{ DisplayName = $ruleName; Direction = 'Inbound'; Action = 'Allow'; Protocol = 'TCP'; LocalPort = $Port; Profile = 'Any' }
-    if ($RemoteAddress) { $params.RemoteAddress = $RemoteAddress }
-    New-NetFirewallRule @params | Out-Null
-    Write-Step "Фаервол: добавлено правило '$ruleName'"
+    $exists = Test-FirewallRule $ruleName
+    if ($exists -and $RemoteAddress) {
+        & netsh advfirewall firewall delete rule name="$ruleName" | Out-Null
+        $exists = $false
+    }
+    if ($exists) {
+        Write-Step "Фаервол: правило '$ruleName' уже есть"
+    } else {
+        $fwArgs = @("advfirewall", "firewall", "add", "rule", "name=$ruleName", "dir=in", "action=allow", "protocol=TCP", "localport=$Port", "profile=any")
+        if ($RemoteAddress) { $fwArgs += "remoteip=$($RemoteAddress -join ',')" }
+        & netsh @fwArgs | Out-Null
+        if ($LASTEXITCODE -eq 0) { Write-Step "Фаервол: добавлено правило '$ruleName'" } else { Write-Step "ОШИБКА: netsh не смог создать правило (код $LASTEXITCODE)" }
+    }
 }
 
 # ---------- 4. автозагрузка ----------
@@ -90,7 +115,7 @@ $lnk = $shell.CreateShortcut($lnkPath)
 $lnk.TargetPath = $psExe
 $lnk.Arguments  = $psArgs
 $lnk.WindowStyle = 7
-$lnk.Description = 'LANPager agent 1.0b3'
+$lnk.Description = 'LANPager agent 1.0b6'
 $lnk.WorkingDirectory = $dir
 $lnk.Save()
 Write-Step "Автозагрузка: $lnkPath"
@@ -103,7 +128,7 @@ if ($NoStart) {
     Start-Process -FilePath $psExe -ArgumentList $psArgs
     for ($i = 0; $i -lt 30; $i++) {
         Start-Sleep -Milliseconds 500
-        if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { $listening = $true; break }
+        if (Test-PortListening $Port) { $listening = $true; break }
     }
     if ($listening) { Write-Step "Агент запущен и слушает порт $Port" }
     else { Write-Step "ОШИБКА: агент не открыл порт $Port за 15 с. Смотрите журнал $dir\agent.log" }
