@@ -345,6 +345,8 @@ window.rmFit = function () {
     var d = document.documentElement, b = document.body;
     if (!b) return 'нет body';
     b.style.transform = ''; b.style.msTransform = '';
+    b.style.position = ''; b.style.top = '0px'; b.style.width = ''; b.style.minHeight = '';
+    var _flush = b.offsetHeight;   // заставить IE пересчитать раскладку после сброса
     d.style.overflow = 'hidden'; b.style.overflow = 'hidden';
     var pad = 16;
     try {                                           // фон страницы — и на весь экран
@@ -364,10 +366,28 @@ window.rmFit = function () {
       z = z * k;
       b.style.zoom = z;
     }
-    try {                                           // вертикальное центрирование (zoom сам не центрирует)
-      var bodyH = b.scrollHeight, viewH = ch / z;
-      var extra = Math.round((viewH - bodyH) / 2);
-      if (extra > 0) { b.style.position = 'relative'; b.style.top = extra + 'px'; }
+    try {
+      // при zoom<1 IE оставляет body шириной исходного вьюпорта — растягиваем на весь экран в единицах zoom
+      b.style.width = Math.ceil(cw / z) + 'px';
+      b.style.minHeight = Math.ceil(ch / z) + 'px';
+      var minTop = ch, maxBottom = 0;
+      for (var ci = 0; ci < b.children.length; ci++) {
+        var rc = b.children[ci].getBoundingClientRect();
+        if (rc.top < minTop) { minTop = rc.top; }
+        if (rc.bottom > maxBottom) { maxBottom = rc.bottom; }
+      }
+      var span = maxBottom - minTop;
+      var free = Math.round(ch - span);
+      if (free > 2) {
+        b.style.position = 'relative';
+        b.style.top = Math.round((free / 2 - minTop) / z) + 'px';
+        // коррекция по фактическому результату (IE считает сдвиг в единицах zoom)
+        try {
+          var r2 = b.children[0].getBoundingClientRect();
+          var diff = Math.round((r2.top - (ch - r2.bottom)) / 2);
+          if (Math.abs(diff) > 1) { b.style.top = (parseFloat(b.style.top || '0') - diff / z) + 'px'; }
+        } catch (e2) { }
+      }
     } catch (e) { }
     return 'окно ' + cw + 'x' + ch + ', содержимое ' + sw + 'x' + sh + ', zoom ' + Math.round(z * 1000) / 1000;
   } catch (e) { return 'ERR ' + e.message; }
