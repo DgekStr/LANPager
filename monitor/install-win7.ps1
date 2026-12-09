@@ -11,13 +11,15 @@
 param(
     [string] $InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\LANPager'),
     [switch] $NoStart,
-    [switch] $NoAutoStart
+[switch] $NoAutoStart,
+[switch] $Update,
+[string] $RunKeyPath = ''   # для тестов: другой ключ реестра
 )
 
 $ErrorActionPreference = 'Stop'
 $sourceDir = $PSScriptRoot
 $sourceExe = Join-Path $sourceDir 'LANPager.exe'
-$runKeyPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+if ($RunKeyPath) { $runKeyPath = $RunKeyPath } else { $runKeyPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' }
 $logPath = Join-Path $env:TEMP 'LANPager-monitor-install-win7.log'
 function Log([string]$s) {
     Write-Host $s
@@ -36,10 +38,15 @@ $same = $sourceFull.Equals($InstallDir.TrimEnd('\'), [StringComparison]::Ordinal
 if (Test-Path $targetExe) {
     $procs = @()
     try { $procs = @(Get-WmiObject Win32_Process -Filter "Name='LANPager.exe'" | Where-Object { $_.ExecutablePath -and [IO.Path]::GetFullPath($_.ExecutablePath).Equals($targetExe,[StringComparison]::OrdinalIgnoreCase) }) } catch { }
-    if ($procs.Count -gt 0) { throw ('LANPager запущен из ' + $InstallDir + '. Выйдите через значок в трее → Выход и повторите установку.') }
+    if ($procs.Count -gt 0) {
+        if (-not $Update) { throw ('LANPager запущен из ' + $InstallDir + '. Выйдите через значок в трее → Выход и повторите (или запустите с -Update).') }
+        foreach ($proc in $procs) { Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue; Log ('Остановлен LANPager (PID ' + $proc.ProcessId + ') для обновления') }
+        Start-Sleep -Milliseconds 800
+    }
 }
 
 if (-not (Test-Path $InstallDir)) { New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null }
+if (Test-Path (Join-Path $InstallDir 'LANPager.exe')) { Copy-Item (Join-Path $InstallDir 'LANPager.exe') (Join-Path $InstallDir 'LANPager.exe.bak') -Force -ErrorAction SilentlyContinue }
 foreach ($name in @('LANPager.exe','LANPager.ico','send.ps1')) {
     $src = Join-Path $sourceDir $name
     if (Test-Path $src) {

@@ -11,14 +11,16 @@
 param(
     [string] $InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\LANPager'),
     [switch] $NoStart,
-    [switch] $NoAutoStart
+[switch] $NoAutoStart,
+[switch] $Update,
+[string] $RunKeyPath = ''   # для тестов: другой ключ реестра
 )
 
 $ErrorActionPreference = 'Stop'
 $sourceDir = $PSScriptRoot
 $sourceExe = Join-Path $sourceDir 'LANPager.exe'
 $exeName = 'LANPager.exe'
-$runKeyPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+if ($RunKeyPath) { $runKeyPath = $RunKeyPath } else { $runKeyPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' }
 $logPath = Join-Path $env:TEMP 'LANPager-monitor-install.log'
 function Log([string]$s) {
     Write-Host $s
@@ -42,10 +44,15 @@ if (Test-Path -LiteralPath $targetExe) {
     } catch {
         try { $running = @(Get-WmiObject Win32_Process -Filter "Name='LANPager.exe'" | Where-Object { $_.ExecutablePath -and ([IO.Path]::GetFullPath($_.ExecutablePath).Equals($targetExe, [StringComparison]::OrdinalIgnoreCase)) }) } catch { }
     }
-    if ($running.Count -gt 0) { throw "LANPager запущен из '$InstallDir'. Сначала выберите значок LANPager в трее → Выход, затем повторите установку." }
+    if ($running.Count -gt 0) {
+        if (-not $Update) { throw "LANPager запущен из '$InstallDir'. Выйдите через значок в трее → Выход, затем повторите установку (или запустите с -Update)." }
+        foreach ($proc in $running) { Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue; Log ("Остановлен LANPager (PID " + $proc.ProcessId + ") для обновления") }
+        Start-Sleep -Milliseconds 800
+    }
 }
 
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
+if (Test-Path -LiteralPath (Join-Path $InstallDir 'LANPager.exe')) { Copy-Item -LiteralPath (Join-Path $InstallDir 'LANPager.exe') -Destination (Join-Path $InstallDir 'LANPager.exe.bak') -Force -ErrorAction SilentlyContinue }
 $files = @('LANPager.exe', 'LANPager.ico', 'send.ps1')
 foreach ($name in $files) {
     $src = Join-Path $sourceDir $name

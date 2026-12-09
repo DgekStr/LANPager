@@ -47,6 +47,31 @@ function Test-PortListening([int] $p) {
     try { $c.Connect('127.0.0.1', $p); return $true } catch { return $false } finally { $c.Close() }
 }
 
+# При обновлении у клиента: если -Port/-Secret/-Screen не заданы явно, берём их из уже установленного ярлыка,
+# чтобы повторный запуск установщика не сбросил секрет на значение по умолчанию.
+if (-not $PSBoundParameters.ContainsKey('Secret') -or -not $PSBoundParameters.ContainsKey('Port')) {
+    $existingLnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'RemoteMsg.lnk'
+    if (Test-Path -LiteralPath $existingLnk) {
+        try {
+            $shX = New-Object -ComObject WScript.Shell
+            $argsX = [string]$shX.CreateShortcut($existingLnk).Arguments
+            if (-not $PSBoundParameters.ContainsKey('Secret')) {
+                $m = [regex]::Match($argsX, '-Secret\s+"([^"]*)"')
+                if (-not $m.Success) { $m = [regex]::Match($argsX, '-Secret\s+(\S+)') }
+                if ($m.Success -and $m.Groups[1].Value) { $Secret = $m.Groups[1].Value; Write-Step 'Секрет взят из установленного агента (обновление)' }
+            }
+            if (-not $PSBoundParameters.ContainsKey('Port')) {
+                $m = [regex]::Match($argsX, '-Port\s+(\d+)')
+                if ($m.Success) { $Port = [int]$m.Groups[1].Value }
+            }
+            if (-not $PSBoundParameters.ContainsKey('Screen')) {
+                $m = [regex]::Match($argsX, '-Screen\s+"?([A-Za-z0-9]+)"?')
+                if ($m.Success) { $Screen = $m.Groups[1].Value }
+            }
+        } catch { }
+    }
+}
+
 Write-Step "=== LANPager: установка агента (порт $Port) ==="
 
 # ---------- права администратора (при необходимости — запрос UAC) ----------
