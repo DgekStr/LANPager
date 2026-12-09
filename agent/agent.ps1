@@ -296,7 +296,10 @@ $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Any, $
 try { $listener.Start() }
 catch {
     Write-Log "ОШИБКА: не удалось открыть порт $Port :: $($_.Exception.Message)"
-    [void][System.Windows.Forms.MessageBox]::Show("RemoteMsg: не удалось открыть порт $Port.`n$($_.Exception.Message)", 'RemoteMsg', 'OK', 'Error')
+        $already = $false
+        try { $already = ($_.Exception.InnerException -is [System.Net.Sockets.SocketException]) -and ($_.Exception.InnerException.SocketErrorCode -eq 'AddressAlreadyInUse') } catch { }
+        if ($already) { Write-Log 'порт уже занят (другой сеанс/экземпляр) — выходим без окна'; exit 0 }
+        [void][System.Windows.Forms.MessageBox]::Show("LANPager: не удалось открыть порт $Port.`n$($_.Exception.Message)", 'LANPager', 'OK', 'Error')
     exit 1
 }
 

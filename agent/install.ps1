@@ -17,7 +17,9 @@ param(
     [switch]   $NoFirewall,
     [switch]   $NoStart,
     [switch]   $NoTest,
-    [string]   $Screen        = 'all'
+    [string]   $Screen        = 'all',
+    [switch]   $AllUsers,
+    [string]   $StartupDir = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -50,7 +52,8 @@ function Test-PortListening([int] $p) {
 # При обновлении у клиента: если -Port/-Secret/-Screen не заданы явно, берём их из уже установленного ярлыка,
 # чтобы повторный запуск установщика не сбросил секрет на значение по умолчанию.
 if (-not $PSBoundParameters.ContainsKey('Secret') -or -not $PSBoundParameters.ContainsKey('Port')) {
-    $existingLnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'RemoteMsg.lnk'
+$existingLnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'RemoteMsg.lnk'
+    if (-not (Test-Path -LiteralPath $existingLnk)) { $existingLnk = Join-Path ([Environment]::GetFolderPath('CommonStartup')) 'RemoteMsg.lnk' }
     if (Test-Path -LiteralPath $existingLnk) {
         try {
             $shX = New-Object -ComObject WScript.Shell
@@ -84,6 +87,8 @@ if (-not $isAdmin) {
     if ($NoFirewall) { $argList += '-NoFirewall' }
     if ($NoStart) { $argList += '-NoStart' }
     if ($NoTest) { $argList += '-NoTest' }
+    if ($AllUsers) { $argList += '-AllUsers' }
+    if ($StartupDir) { $argList += @('-StartupDir', ('"' + $StartupDir + '"')) }
     try {
         $proc = Start-Process -FilePath 'powershell.exe' -Verb RunAs -PassThru -ArgumentList $argList
         $proc.WaitForExit()
@@ -131,7 +136,7 @@ if ($NoFirewall) {
 }
 
 # ---------- 4. автозагрузка ----------
-$startup = [Environment]::GetFolderPath('Startup')
+if ($StartupDir) { $startup = $StartupDir } elseif ($AllUsers) { $startup = [Environment]::GetFolderPath('CommonStartup') } else { $startup = [Environment]::GetFolderPath('Startup') }
 $lnkPath = Join-Path $startup 'RemoteMsg.lnk'
 $psExe   = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $psArgs  = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File `"$dir\agent.ps1`" -Port $Port -Secret `"$Secret`" -Screen `"$Screen`""
